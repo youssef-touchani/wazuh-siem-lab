@@ -1,152 +1,60 @@
-# wazuh-siem-lab
-Mini-SIEM lab using Wazuh for endpoint monitoring and threat detection — VirtualBox, Windows/Linux agents, Sysmon, FIM, MITRE ATT&amp;CK mapping
-# Wazuh SIEM Lab — Endpoint Monitoring and Threat Detection
+# Wazuh SOC lab
 
-> A cybersecurity home lab built on VirtualBox demonstrating real-time
-> endpoint monitoring, log analysis, and threat detection using Wazuh SIEM.
-> All testing performed in an isolated virtual network.
-> No external systems involved.
+A small SOC in four virtual machines. I attack two monitored endpoints from Kali and check what Wazuh, Sysmon and Suricata detect.
 
----
+I built it during a summer 2026 internship, on my own laptop. The network is isolated, and nothing here comes from a company system.
 
-## Lab architecture
+![Lab architecture](images/architecture.png)
 
-```
-[Windows 10 Agent]  ──► [Wazuh Server + Dashboard]  ◄── https://192.168.56.100
-[Linux Agent]       ──►
+| Machine | System | Role |
+|---|---|---|
+| WAZUH-SERVER | Ubuntu Server 22.04 | Wazuh manager, indexer and dashboard, plus Suricata |
+| WIN-ENDPOINT-01 | Windows 10 | Monitored, with Wazuh agent and Sysmon |
+| LINUX-ENDPOINT-01 | Ubuntu 22.04 | Monitored, with Wazuh agent |
+| KALI-LINUX | Kali 2026.1 | Attacker, no agent |
 
-[Kali Linux]        ──►  (testing only — isolated lab traffic)
-```
+## Results
 
-| VM | OS | IP | RAM | Role |
-|---|---|---|---|---|
-| Wazuh Server | Ubuntu Server 22.04 LTS | 192.168.56.100 | 4 GB | SIEM core |
-| Windows Endpoint | Windows 10 | 192.168.56.101 | 2 GB | Monitored endpoint |
-| Linux Endpoint | Ubuntu 22.04 Desktop | 192.168.56.102 | 2 GB | Monitored endpoint |
-| Kali Linux | Kali Linux 2024 | 192.168.56.103 | 2 GB | Testing only |
+| Test | Source | Wazuh rule | MITRE ATT&CK |
+|---|---|---|---|
+| File added, changed, deleted (Windows) | Syscheck | 554, 550, 553 | |
+| File added, changed, deleted (Linux) | Syscheck | 554, 550, 553 | |
+| Nmap SYN scan of the server | Suricata | 86601 | |
+| Nmap SYN scan of Windows | Suricata | 86601 | |
+| Failed Windows logins | Security log | 60122 | Tagged T1531, see limits |
+| Failed SSH logins | sshd | 5710 | T1110.001, T1021.004 |
+| EICAR test file | Defender, event 1116 | 62123 | |
+| Commands run with sudo | sudo | 5402 | T1548.003 |
+| Firewall rule added with netsh | Sysmon | 92043 | T1562.004 |
+| Discovery commands in PowerShell | Sysmon | 92033, 92027 | T1087, T1059.001 |
 
----
+Wazuh also listed the 22 software packages installed on the Windows machine.
 
-## Tools used
+### SSH password guessing
 
-| Tool | Purpose |
-|---|---|
-| Wazuh 4.7 | SIEM Manager + Indexer + Dashboard |
-| Microsoft Sysmon | Enhanced Windows endpoint telemetry |
-| SwiftOnSecurity Sysmon config | Sysmon detection rule configuration |
-| VirtualBox 7.0 | Hypervisor — virtual lab environment |
-| Kali Linux 2024 | Safe lab testing (Nmap, Hydra) |
+Each attempt with an unknown user raised an alert:
 
----
+![SSH alerts](images/ssh-alerts.png)
 
-## Project structure
+### Firewall change
 
-```
-wazuh-siem-lab/
-├── README.md
-├── architecture/
-│   ├── lab-diagram.png
-│   └── ip-table.md
-├── installation/
-│   ├── wazuh-server.md
-│   ├── windows-agent.md
-│   ├── linux-agent.md
-│   └── sysmon-setup.md
-├── config/
-│   ├── ossec-server.conf
-│   ├── ossec-windows.conf
-│   ├── ossec-linux.conf
-│   └── sysmon-config.xml
-├── tests/
-│   ├── test-01-windows-bruteforce.md
-│   ├── test-02-linux-ssh.md
-│   ├── test-03-fim.md
-│   ├── test-04-eicar.md
-│   ├── test-05-nmap.md
-│   ├── test-06-sudo.md
-│   ├── test-07-software-install.md
-│   └── test-08-firewall-events.md
-├── screenshots/
-│   └── (annotated screenshots per test)
-├── analysis/
-│   └── alert-analysis-table.md
-└── report/
-    └── Wazuh_SIEM_Lab_Report.pdf
-```
+Sysmon recorded the full command, which the alert then shows:
 
----
+![netsh command line](images/firewall-command.png)
 
-## Test scenarios — MITRE ATT&CK mapping
+## Detecting Nmap scans
 
-| # | Test | Machine | MITRE Technique | Wazuh Rule | Result |
-|---|---|---|---|---|---|
-| 1 | Windows failed login attempts | WIN-ENDPOINT-01 | T1110 — Brute Force | 60204 | Pending |
-| 2 | Linux SSH failed logins | LINUX-ENDPOINT-01 | T1110.001 — Password Guessing | 5712 | Pending |
-| 3 | File Integrity Monitoring | Both | T1565 — Data Manipulation | 550/553/554 | Pending |
-| 4 | EICAR antivirus detection | WIN-ENDPOINT-01 | T1587.001 — Malware simulation | Defender rules | Pending |
-| 5 | Nmap port scan | LINUX-ENDPOINT-01 | T1046 — Network Service Discovery | connection logs | Pending |
-| 6 | Sudo command monitoring | LINUX-ENDPOINT-01 | T1548 — Abuse Elevation Control | 5401 | Pending |
-| 7 | Software installation detection | WIN-ENDPOINT-01 | T1072 — Software Deployment | Syscollector | Pending |
-| 8 | Firewall event monitoring | WIN-ENDPOINT-01 | T1562.004 — Disable Firewall | 4946/4948 | Pending |
+The default Suricata rules did not clearly detect my scans, so I wrote three rules: [local.rules](suricata/local.rules).
 
----
+![Nmap alerts](images/nmap-alerts.png)
 
-## MITRE ATT&CK tactics covered
+## Limits
 
-| Tactic | Techniques |
-|---|---|
-| Credential Access | T1110, T1003.001 |
-| Persistence | T1547.001, T1053.003, T1136 |
-| Privilege Escalation | T1548, T1068 |
-| Defense Evasion | T1562.001, T1562.004 |
-| Discovery | T1046, T1082 |
-| Command and Control | T1071 |
-| Impact | T1490, T1486, T1565 |
-| Collection | T1005 |
-
----
-
-## Key findings
-
-> This section will be completed after all test scenarios are executed.
-
----
-
-## Installation summary
-
-Full step-by-step guides are in the `/installation` folder.
-
-1. Install VirtualBox and configure Host-Only network (192.168.56.0/24)
-2. Deploy Ubuntu Server 22.04 and run the Wazuh all-in-one installer
-3. Deploy Wazuh agents on Windows and Linux endpoints
-4. Install Sysmon on Windows with SwiftOnSecurity config
-5. Configure FIM directories in ossec.conf on both agents
-6. Access the dashboard at https://192.168.56.100
-
----
-
-## Report
-
-Full technical report available in `/report/Wazuh_SIEM_Lab_Report.pdf`
-
-Covers: lab architecture, implementation, all 8 test scenarios with
-incident analysis, alert analysis table, MITRE ATT&CK mapping,
-limitations, and security recommendations.
-
----
+- **Two of my Suricata rules are too broad.** They alert on every SYN packet, so a normal connection also triggers them. Rule `1000002` is better: it waits for 20 SYN packets in 10 seconds.
+- **The rules use fixed lab addresses.** A real network would need variables such as `$HOME_NET`.
+- **One MITRE tag is misleading.** Wazuh tags failed Windows logins as T1531 (account access removal). Password guessing (T1110) fits better.
+- **The tests are simple.** They show that an alert appears, not how many false alerts a real company would get.
 
 ## Author
 
-**[Your Full Name]**  
-3rd Year IT Student — [Your School Name]  
-[Your LinkedIn URL]  
-[Your Email]
-
----
-
-## Disclaimer
-
-> All tests were performed exclusively inside an isolated VirtualBox
-> Host-Only network. No external systems, real networks, company assets,
-> or production environments were involved at any stage of this project.
-> All activities are legal, ethical, and educational.
+Youssef Touchani, cybersecurity engineering student, Université Internationale de Rabat
