@@ -2,7 +2,7 @@
 
 A small SOC in four virtual machines. I attack two monitored endpoints from Kali and check what Wazuh, Sysmon and Suricata detect.
 
-I built it during a summer 2026 internship, on my own laptop. The network is isolated, and nothing here comes from a company system.
+I built it during a summer 2026 internship, on my own laptop. The attacks stay on a private network between my own virtual machines, and nothing here comes from a company system.
 
 ![Lab architecture](images/architecture.png)
 
@@ -12,6 +12,8 @@ I built it during a summer 2026 internship, on my own laptop. The network is iso
 | WIN-ENDPOINT-01 | Windows 10 | Monitored, with Wazuh agent and Sysmon |
 | LINUX-ENDPOINT-01 | Ubuntu 22.04 | Monitored, with Wazuh agent |
 | KALI-LINUX | Kali 2026.1 | Attacker, no agent |
+
+The full report has every step and screenshot: [wazuh-soc-lab-report.pdf](report/wazuh-soc-lab-report.pdf).
 
 ## Results
 
@@ -50,9 +52,10 @@ The default Suricata rules did not clearly detect my scans, so I wrote three rul
 
 ## Limits
 
-- **Two of my Suricata rules are too broad.** They alert on every SYN packet, so a normal connection also triggers them. Rule `1000002` is better: it waits for 20 SYN packets in 10 seconds.
+- **Two of my Suricata rules are too broad.** They alert on every SYN packet, so a normal connection also triggers them. The dashboard counted 4,002 alerts during my scan of the Windows machine. Rule `1000002` is better: it waits for 20 SYN packets in 10 seconds.
 - **The rules use fixed lab addresses.** A real network would need variables such as `$HOME_NET`.
 - **One MITRE tag is misleading.** Wazuh tags failed Windows logins as T1531 (account access removal). Password guessing (T1110) fits better.
+- **The lab was not fully offline.** The Windows machine had a second network adapter with Internet access, used to download Sysmon.
 - **The tests are simple.** They show that an alert appears, not how many false alerts a real company would get.
 
 ## Author
